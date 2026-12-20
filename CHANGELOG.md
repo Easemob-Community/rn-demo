@@ -2,6 +2,19 @@
 
 本文件记录 `rn-demo` 的版本演进与重要改动。
 
+## [0.2.2] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：`0.2.2`
+- **修改内容**：
+  1. **位置地图卡片示范（`src/LocationMapBubble.tsx` & `src/chatService.ts`）**：
+     - 在 `initDemoKit` 中通过 `useBeforeSend` / `useAfterReceive` 自动为位置消息补齐 `ext.thumbnailUrl`（`${APP_SERVER_BASE}/api/mock-map?lat=...&lng=...&name=...`，iOS 端默认为 `http://localhost:3000/api/mock-map?...`）；
+     - 注册 `MessageType.Location` 全局自定义渲染器 `LocationMapBubble`，实现收发双方统一的微信风位置地图卡片（标题 + 地址 + 地图缩略图）；
+     - 通过 `override(Ops.locationView)` 点击位置卡片弹出位置详情。
+  2. **同步接入 `@emkit/react-native` `0.2.2`**：获得居中时间分组条、微信风视频三态气泡、文件卡片、纯净圆角图片与语音声波律动动画。
+  3. **新增位置地图卡片单测与 `npm test` 脚本（`__tests__/locationCard.test.tsx`）**：与真实 `server-demo` 联调测试全部通过，`tsc --noEmit` 0 错误。
+
 ## [0.2.1] - 2026-12-20
 
 - **修改人**：dujiepeng

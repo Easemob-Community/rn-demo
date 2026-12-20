@@ -1,12 +1,13 @@
 {
   "name": "rn-demo",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "start": "react-native start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "cd ../easemob-uikit-rn5.x && npx jest --no-watchman --forceExit --runInBand --roots ../rn-demo --testMatch '**/__tests__/**/*.test.{ts,tsx}' --moduleDirectories node_modules \"$PWD/node_modules\""
   },
   "dependencies": {
     "@emkit/react-native": "file:../easemob-uikit-rn5.x",

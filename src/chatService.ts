@@ -7,12 +7,17 @@
  *   均在 Demo 层完成，并通过 tokenProvider 与 Ops.contactSearchUser 注入给 kit
  */
 
+import React from 'react';
+import { Alert } from 'react-native';
 import { ChatClient, ChatOptions } from 'react-native-chat-sdk';
 import {
   BuiltinStackAdapter,
   createBuiltinAdapter,
   DataLayer,
   KitEngine,
+  Location,
+  Message,
+  MessageType,
   Ops,
   User,
 } from '@emkit/react-native';
@@ -22,6 +27,7 @@ import {
   setupKit,
 } from '@emkit/react-native/sdk';
 import { APP_SERVER_BASE, EASEMOB_APP_KEY } from './easemobConfig';
+import LocationMapBubble from './LocationMapBubble';
 
 /** 当前登录用户在 AppServer 侧的个人资料 */
 export interface DemoUserProfile {
@@ -200,6 +206,59 @@ export async function searchUsersFromAppServer(keyword: string): Promise<User[]>
   }));
 }
 
+/** 根据位置信息生成 server-demo 模拟地图缩略图 URL */
+export function buildMockMapUrl(location: Location): string {
+  const encodedName = encodeURIComponent(location.name || '位置');
+  return `${APP_SERVER_BASE}/api/mock-map?lat=${location.latitude}&lng=${location.longitude}&name=${encodedName}`;
+}
+
+/** 为位置消息补全 ext.thumbnailUrl（发送前与接收后共用逻辑） */
+function ensureLocationThumbnailExt(message: Message): Message {
+  if (message.type !== MessageType.Location || !message.location) {
+    return message;
+  }
+  if (message.ext?.thumbnailUrl) {
+    return message;
+  }
+  return {
+    ...message,
+    ext: {
+      ...(message.ext ?? {}),
+      thumbnailUrl: buildMockMapUrl(message.location),
+    },
+  };
+}
+
+/**
+ * 注册 Demo 层位置地图卡片扩展点示范（对齐 ios-demo v0.2.1）：
+ * 1. beforeSend 中间件：发送位置消息前自动写入 ext.thumbnailUrl
+ * 2. afterReceive 中间件：接收位置消息后兜底补齐 ext.thumbnailUrl
+ * 3. 全局消息渲染器：将 Location 消息渲染为自定义微信风地图卡片
+ * 4. override Ops.locationView：点击位置卡片弹出位置详情
+ */
+export function registerDemoLocationExtensions(kit: KitEngine): void {
+  kit.useBeforeSend((message) => ensureLocationThumbnailExt(message));
+  kit.useAfterReceive((message) => ensureLocationThumbnailExt(message));
+
+  kit.registerMessageRenderer(MessageType.Location, (_ctx, message) => {
+    if (!message.location) return null;
+    const loc = message.location;
+    const thumbnailUrl = message.ext?.thumbnailUrl || buildMockMapUrl(loc);
+    const fallbackAddr = `${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`;
+    return React.createElement(LocationMapBubble, {
+      messageId: message.messageId || message.localId,
+      title: loc.name || '示例位置',
+      address: loc.address || fallbackAddr,
+      thumbnailUrl,
+    });
+  });
+
+  kit.override(Ops.locationView, async ({ location }) => {
+    const detail = `${location.name || '位置'}\n${location.address || ''}\n(${location.latitude}, ${location.longitude})`;
+    Alert.alert('位置详情', detail);
+  });
+}
+
 /** 初始化环信 SDK 并接入 @emkit/react-native */
 export async function initDemoKit(passwordProvider: () => string): Promise<{
   kit: KitEngine;
@@ -246,6 +305,9 @@ export async function initDemoKit(passwordProvider: () => string): Promise<{
     const items = await searchUsersFromAppServer(keyword);
     return { items };
   });
+
+  // 注册位置消息收发中间件与自定义地图卡片渲染器示范
+  registerDemoLocationExtensions(demoKit);
 
   const adapter = createBuiltinAdapter(demoKit, dataLayer);
   demoKit.navAdapter = adapter;
