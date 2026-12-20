@@ -2,6 +2,20 @@
 
 本文件记录 `rn-demo` 的版本演进与重要改动。
 
+## [0.2.1] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：`0.2.1`
+- **修改内容**：
+  1. **修复 `App.tsx` 页面栈遮挡与自定义能力无提示问题**：
+     - 将「新的朋友」「我的群聊」「群成员」页面纳入 `OverlayPage` 统一管理，修复从「我的群聊」点击进入群聊时页面被 `EmkitStackHost` 遮挡无法显示的问题；
+     - 补充监听 `EventNames.featureCustom`，点击相册/拍摄/视频/文件/录音等未 override 原生选择器入口时弹出明确提示弹窗。
+  2. **优化 `LoginScreen` 与 `MineScreen`**：
+     - 为确认密码显隐切换与错误提示补充 `testID`，便于自动化交互测试；
+     - `MineScreen` 动态读取 `KitEngine.VERSION` 展示当前 UIKit 版本号。
+  3. **新增真实 `server-demo` 端到端联调测试（`__tests__/demo.e2e.test.tsx`）**：真实直连 `http://localhost:3000` 验证 `LoginScreen` 注册/登录校验与提交、`chatService.ts` 全套 HTTP 接口（`/api/register`、`/api/login`、`GET/PATCH /api/me`、`/api/users/search`）、`AddContactPage` 真模糊搜索及 `MineScreen` 编辑资料与退出登录二次确认，全部通过。
+
 ## [0.2.0] - 2026-12-20
 
 - **修改人**：dujiepeng

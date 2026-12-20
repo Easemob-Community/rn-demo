@@ -191,6 +191,7 @@ export default function LoginScreen({
                   />
                   <TouchableOpacity
                     style={styles.eyeBtn}
+                    testID="auth-confirm-password-toggle"
                     onPress={() => setShowConfirmPassword((v) => !v)}
                   >
                     <Text style={styles.eyeText}>{showConfirmPassword ? '隐藏' : '显示'}</Text>
@@ -224,7 +225,7 @@ export default function LoginScreen({
             {/* 错误提示 */}
             {errorMsg ? (
               <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{errorMsg}</Text>
+                <Text style={styles.errorText} testID="auth-error-text">{errorMsg}</Text>
               </View>
             ) : null}
 

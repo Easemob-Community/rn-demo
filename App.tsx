@@ -22,6 +22,7 @@ import {
   BuiltinStackAdapter,
   ChatPage,
   ContactListPage,
+  ContactRequestListPage,
   ContactRequestStatus,
   ConversationListPage,
   ConversationType,
@@ -31,9 +32,10 @@ import {
   EmkitStackHost,
   EventNames,
   GroupDetailPage,
+  GroupListPage,
+  GroupMemberListPage,
   Intents,
   Ops,
-  PageIds,
   UserProfilePage,
 } from '@emkit/react-native';
 import {
@@ -52,7 +54,10 @@ type OverlayPage =
   | { kind: 'addContact' }
   | { kind: 'createGroup' }
   | { kind: 'userProfile'; userId: string }
-  | { kind: 'groupDetail'; groupId: string };
+  | { kind: 'groupDetail'; groupId: string }
+  | { kind: 'contactRequests' }
+  | { kind: 'groupList' }
+  | { kind: 'groupMembers'; groupId: string };
 
 export default function App(): React.ReactElement {
   const [ready, setReady] = useState(false);
@@ -69,6 +74,7 @@ export default function App(): React.ReactElement {
 
   useEffect(() => {
     let unsubUnavailable: (() => void) | undefined;
+    let unsubCustom: (() => void) | undefined;
     let unsubFeedback: (() => void) | undefined;
     let unsubConvs: (() => void) | undefined;
     let unsubReqs: (() => void) | undefined;
@@ -93,6 +99,12 @@ export default function App(): React.ReactElement {
         unsubUnavailable = demoKit.onKitEvent(EventNames.featureUnavailable, (payload) => {
           const p = payload as { feature?: string };
           Alert.alert('下期见', `功能「${p.feature ?? ''}」暂未开放，敬请期待。`);
+        });
+
+        // 需宿主接入原生能力（相册/拍摄/视频/文件/录音等）的默认占位提示
+        unsubCustom = demoKit.onKitEvent(EventNames.featureCustom, (payload) => {
+          const p = payload as { actionId?: string };
+          Alert.alert('需接入原生能力', `操作「${p.actionId ?? ''}」可通过 override 接入原生选择器。`);
         });
 
         // 通用反馈提示事件（如复制成功、语音录制完成）
@@ -131,13 +143,13 @@ export default function App(): React.ReactElement {
           }
         });
         demoKit.intents.bind(Intents.contactListRequestsTap, () => {
-          void demoKit.presentPage(PageIds.contactRequestList, {}, `req-${Date.now()}`);
+          setOverlay({ kind: 'contactRequests' });
         });
         demoKit.intents.bind(Intents.contactListGroupsTap, () => {
-          void demoKit.presentPage(PageIds.groupList, {}, `grp-${Date.now()}`);
+          setOverlay({ kind: 'groupList' });
         });
         demoKit.intents.bind(Intents.groupDetailMembersTap, ({ groupId }) => {
-          void demoKit.presentPage(PageIds.groupMemberList, { groupId }, `gm-${Date.now()}`);
+          setOverlay({ kind: 'groupMembers', groupId });
         });
 
         setReady(true);
@@ -148,6 +160,7 @@ export default function App(): React.ReactElement {
 
     return () => {
       unsubUnavailable?.();
+      unsubCustom?.();
       unsubFeedback?.();
       unsubConvs?.();
       unsubReqs?.();
@@ -283,6 +296,31 @@ export default function App(): React.ReactElement {
           />
         );
       }
+      case 'contactRequests':
+        return (
+          <ContactRequestListPage
+            kit={demoKit}
+            dataLayer={dataLayer}
+            onBack={() => setOverlay(null)}
+          />
+        );
+      case 'groupList':
+        return (
+          <GroupListPage
+            kit={demoKit}
+            dataLayer={dataLayer}
+            onBack={() => setOverlay(null)}
+          />
+        );
+      case 'groupMembers':
+        return (
+          <GroupMemberListPage
+            kit={demoKit}
+            dataLayer={dataLayer}
+            groupId={overlay.groupId}
+            onBack={() => setOverlay({ kind: 'groupDetail', groupId: overlay.groupId })}
+          />
+        );
     }
   };
 

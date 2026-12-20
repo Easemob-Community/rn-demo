@@ -18,7 +18,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { EM_COLORS, EmAvatar } from '@emkit/react-native';
+import { EM_COLORS, EmAvatar, KitEngine } from '@emkit/react-native';
 import {
   DemoUserProfile,
   fetchMyProfile,
@@ -185,7 +185,7 @@ export default function MineScreen({
           </View>
           <View style={[styles.infoRow, styles.infoRowLast]}>
             <Text style={styles.infoLabel}>UIKit 版本</Text>
-            <Text style={styles.infoValue}>@emkit/react-native 0.2.0</Text>
+            <Text style={styles.infoValue}>@emkit/react-native {KitEngine.VERSION}</Text>
           </View>
         </View>
 
