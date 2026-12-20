@@ -2,6 +2,22 @@
 
 本文件记录 `rn-demo` 的版本演进与重要改动。
 
+## [0.2.0] - 2026-12-20
+
+- **修改人**：dujiepeng
+- **修改时间**：2026-12-20
+- **修改版本**：`0.2.0`
+- **修改内容**：
+  1. **标准登录 / 注册页（`src/LoginScreen.tsx`，对齐设计稿 `01` & `01b`）**：
+     - 翡翠绿品牌标「环」+「登录 | 注册」分段切换 + 用户名 + 密码（带显示/隐藏切换）+ 保持登录状态勾选框；
+     - 注册模式支持确认密码校验与选填昵称，实现「注册并登录」一键闭环（对接 `server-demo` `/api/register`、`/api/login` 与 `PATCH /api/me`）。
+  2. **三 Tab 主框架与「我的」页（`App.tsx` / `src/MineScreen.tsx`）**：
+     - 升级底部导航为「消息」「通讯录」「我的」三 Tab（翡翠绿选中态 + 实时未读红点与好友申请红点）；
+     - 新增「我的」页，展示头像/昵称/ID/个人签名，支持编辑昵称与个人签名（对接 `GET/PATCH /api/me`）以及带二次确认弹窗的退出登录。
+  3. **真模糊搜索与全流程接入（`src/chatService.ts`）**：
+     - 通过 `demoKit.override(Ops.contactSearchUser, ...)` 对接 `server-demo` `/api/users/search` 真模糊搜索；
+     - 接通 `AddContactPage`、`CreateGroupPage`、`UserProfilePage`、`GroupDetailPage` 与危险操作二次确认交互。
+
 ## [0.1.0] - 2026-12-20
 
 - **修改人**：RN 端主程

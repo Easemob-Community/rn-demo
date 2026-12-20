@@ -1,9 +1,10 @@
 /**
- * App.tsx — 环信 UIKit 5.x React Native Demo
+ * App.tsx — 环信 UIKit 5.x React Native Demo（v0.2.0 翡翠绿设计稿对齐版）
  *
- * 作为真实集成方展示如何通过少量配置接入 @emkit/react-native：
- * - 登录页对接本地 server-demo 获取 token
- * - 登录后展示会话列表与通讯录 Tab，点击会话进入 ChatPage
+ * 作为真实集成方展示如何接入 @emkit/react-native：
+ * - 标准登录 / 注册页（对齐设计稿 01 & 01b），支持「注册并登录」一键闭环
+ * - 三 Tab 主框架：「消息」「通讯录」「我的」（翡翠绿选中态 + 实时未读红点）
+ * - 完整接通真模糊搜索加好友、多选发起群聊、好友资料/群详情危险操作二次确认
  * - 监听 feature.unavailable 事件，对后续期功能统一提示“下期见”
  */
 
@@ -13,56 +14,80 @@ import {
   SafeAreaView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import {
+  AddContactPage,
   BuiltinStackAdapter,
   ChatPage,
   ContactListPage,
+  ContactRequestStatus,
   ConversationListPage,
   ConversationType,
+  CreateGroupPage,
   DataLayer,
+  EM_COLORS,
   EmkitStackHost,
   EventNames,
+  GroupDetailPage,
   Intents,
   Ops,
   PageIds,
+  UserProfilePage,
 } from '@emkit/react-native';
 import {
+  DemoUserProfile,
   demoKit,
-  demoLogin,
   demoLogout,
   initDemoKit,
 } from './src/chatService';
+import LoginScreen from './src/LoginScreen';
+import MineScreen from './src/MineScreen';
 
-type ActiveChat = {
-  conversationId: string;
-  type: ConversationType;
-};
+type MainTab = 'messages' | 'contacts' | 'mine';
+
+type OverlayPage =
+  | { kind: 'chat'; conversationId: string; type: ConversationType; title?: string }
+  | { kind: 'addContact' }
+  | { kind: 'createGroup' }
+  | { kind: 'userProfile'; userId: string }
+  | { kind: 'groupDetail'; groupId: string };
 
 export default function App(): React.ReactElement {
   const [ready, setReady] = useState(false);
-  const [loggedInUser, setLoggedInUser] = useState<string | null>(null);
-  const [username, setUsername] = useState('emkit_rn_a');
-  const [password, setPassword] = useState('emkit-e2e-pass');
-  const [activeTab, setActiveTab] = useState<'conversations' | 'contacts'>('conversations');
-  const [activeChat, setActiveChat] = useState<ActiveChat | null>(null);
+  const [profile, setProfile] = useState<DemoUserProfile | null>(null);
+  const [activeTab, setActiveTab] = useState<MainTab>('messages');
+  const [overlay, setOverlay] = useState<OverlayPage | null>(null);
+  const [totalUnread, setTotalUnread] = useState(0);
+  const [pendingRequests, setPendingRequests] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const dataLayerRef = useRef<DataLayer | null>(null);
   const adapterRef = useRef<BuiltinStackAdapter | null>(null);
-  const passwordRef = useRef(password);
-  passwordRef.current = password;
+  const passwordRef = useRef('emkit-e2e-pass');
 
   useEffect(() => {
     let unsubUnavailable: (() => void) | undefined;
+    let unsubFeedback: (() => void) | undefined;
+    let unsubConvs: (() => void) | undefined;
+    let unsubReqs: (() => void) | undefined;
 
     void initDemoKit(() => passwordRef.current)
       .then(({ dataLayer, adapter }) => {
         dataLayerRef.current = dataLayer;
         adapterRef.current = adapter;
+
+        // 实时汇总会话总未读数与待处理好友申请数，驱动底部 Tab 红点
+        unsubConvs = dataLayer.subscribeConversations((list) => {
+          const sum = list.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
+          setTotalUnread(sum);
+        });
+        unsubReqs = dataLayer.subscribeContactRequests((reqs) => {
+          setPendingRequests(
+            reqs.filter((r) => r.status === ContactRequestStatus.Pending).length,
+          );
+        });
 
         // 后续期入口被点击时，宿主统一提示“下期见”
         unsubUnavailable = demoKit.onKitEvent(EventNames.featureUnavailable, (payload) => {
@@ -70,15 +95,49 @@ export default function App(): React.ReactElement {
           Alert.alert('下期见', `功能「${p.feature ?? ''}」暂未开放，敬请期待。`);
         });
 
-        // 绑定默认页面意图
+        // 通用反馈提示事件（如复制成功、语音录制完成）
+        unsubFeedback = demoKit.onKitEvent(EventNames.feedback, (payload) => {
+          const p = payload as { message?: string };
+          if (p.message) {
+            Alert.alert('提示', p.message);
+          }
+        });
+
+        // 绑定全部核心页面意图
         demoKit.intents.bind(Intents.conversationTap, (payload) => {
-          setActiveChat({ conversationId: payload.conversationId, type: payload.type });
+          setOverlay({
+            kind: 'chat',
+            conversationId: payload.conversationId,
+            type: payload.type,
+          });
+        });
+        demoKit.intents.bind(Intents.contactsAddTap, () => {
+          setOverlay({ kind: 'addContact' });
+        });
+        demoKit.intents.bind(Intents.conversationsNewChatTap, () => {
+          setOverlay({ kind: 'addContact' });
+        });
+        demoKit.intents.bind(Intents.conversationsCreateGroupTap, () => {
+          setOverlay({ kind: 'createGroup' });
+        });
+        demoKit.intents.bind(Intents.contactTap, ({ userId }) => {
+          setOverlay({ kind: 'userProfile', userId });
+        });
+        demoKit.intents.bind(Intents.chatInfoTap, ({ conversationId, type }) => {
+          if (type === ConversationType.Group) {
+            setOverlay({ kind: 'groupDetail', groupId: conversationId });
+          } else {
+            setOverlay({ kind: 'userProfile', userId: conversationId });
+          }
         });
         demoKit.intents.bind(Intents.contactListRequestsTap, () => {
           void demoKit.presentPage(PageIds.contactRequestList, {}, `req-${Date.now()}`);
         });
         demoKit.intents.bind(Intents.contactListGroupsTap, () => {
           void demoKit.presentPage(PageIds.groupList, {}, `grp-${Date.now()}`);
+        });
+        demoKit.intents.bind(Intents.groupDetailMembersTap, ({ groupId }) => {
+          void demoKit.presentPage(PageIds.groupMemberList, { groupId }, `gm-${Date.now()}`);
         });
 
         setReady(true);
@@ -89,62 +148,42 @@ export default function App(): React.ReactElement {
 
     return () => {
       unsubUnavailable?.();
+      unsubFeedback?.();
+      unsubConvs?.();
+      unsubReqs?.();
     };
   }, []);
 
-  const handleLogin = async () => {
-    setErrorMsg(null);
-    try {
-      await demoLogin(username.trim());
-      await demoKit.run(Ops.conversationLoadList, {});
-      await demoKit.run(Ops.contactLoadList, undefined as unknown as void);
-      await demoKit.run(Ops.groupLoadJoined, {});
-      setLoggedInUser(username.trim());
-    } catch (e) {
-      setErrorMsg(e instanceof Error ? e.message : String(e));
-    }
-  };
-
   const handleLogout = async () => {
     await demoLogout().catch(() => {});
-    setActiveChat(null);
-    setLoggedInUser(null);
+    setOverlay(null);
+    setActiveTab('messages');
+    setProfile(null);
   };
 
   if (!ready || !dataLayerRef.current || !adapterRef.current) {
     return (
       <SafeAreaView style={styles.center}>
-        <Text style={styles.title}>环信 UIKit 5.x RN Demo</Text>
-        <Text style={styles.sub}>{errorMsg ?? '正在初始化 SDK…'}</Text>
+        <View style={styles.initBadge}>
+          <Text style={styles.initGlyph}>环</Text>
+        </View>
+        <Text style={styles.initTitle}>环信 UIKit 5.x RN Demo</Text>
+        <Text style={styles.initSub}>{errorMsg ?? '正在初始化 SDK…'}</Text>
       </SafeAreaView>
     );
   }
 
-  if (!loggedInUser) {
+  if (!profile) {
     return (
-      <SafeAreaView style={styles.loginBox}>
-        <Text style={styles.title}>环信 UIKit 5.x RN Demo</Text>
-        <Text style={styles.sub}>一期正式版 · 单聊 / 群聊 / 会话 / 通讯录</Text>
-
-        <TextInput
-          style={styles.input}
-          value={username}
-          onChangeText={setUsername}
-          placeholder="用户 ID"
-          autoCapitalize="none"
+      <SafeAreaView style={styles.container}>
+        <LoginScreen
+          onPasswordChange={(pwd) => {
+            passwordRef.current = pwd;
+          }}
+          onAuthSuccess={(nextProfile) => {
+            setProfile(nextProfile);
+          }}
         />
-        <TextInput
-          style={styles.input}
-          value={password}
-          onChangeText={setPassword}
-          placeholder="密码"
-          secureTextEntry
-        />
-        {errorMsg ? <Text style={styles.error}>{errorMsg}</Text> : null}
-
-        <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleLogin()}>
-          <Text style={styles.primaryBtnText}>登录</Text>
-        </TouchableOpacity>
       </SafeAreaView>
     );
   }
@@ -152,45 +191,181 @@ export default function App(): React.ReactElement {
   const dataLayer = dataLayerRef.current;
   const adapter = adapterRef.current;
 
-  return (
-    <SafeAreaView style={styles.container}>
-      <EmkitStackHost kit={demoKit} adapter={adapter}>
-        {activeChat ? (
+  /** 渲染二级页面（聊天、添加好友、发起群聊、用户资料、群详情） */
+  const renderOverlay = (): React.ReactElement | null => {
+    if (!overlay) return null;
+    switch (overlay.kind) {
+      case 'chat':
+        return (
           <ChatPage
             kit={demoKit}
             dataLayer={dataLayer}
-            conversationId={activeChat.conversationId}
-            conversationType={activeChat.type}
-            onBack={() => setActiveChat(null)}
+            conversationId={overlay.conversationId}
+            conversationType={overlay.type}
+            title={overlay.title}
+            currentUserId={profile.userId}
+            onBack={() => setOverlay(null)}
           />
+        );
+      case 'addContact':
+        return (
+          <AddContactPage
+            kit={demoKit}
+            onBack={() => setOverlay(null)}
+          />
+        );
+      case 'createGroup':
+        return (
+          <CreateGroupPage
+            kit={demoKit}
+            dataLayer={dataLayer}
+            onBack={() => setOverlay(null)}
+            onCreated={(group) => {
+              setOverlay({
+                kind: 'chat',
+                conversationId: group.groupId,
+                type: ConversationType.Group,
+                title: group.name,
+              });
+            }}
+          />
+        );
+      case 'userProfile': {
+        const contact = dataLayer.getContacts().find((c) => c.userId === overlay.userId);
+        return (
+          <UserProfilePage
+            userId={overlay.userId}
+            nickname={contact?.nickname}
+            isFriend={Boolean(contact)}
+            onBack={() => setOverlay(null)}
+            onComplete={() => {
+              void demoKit
+                .run(Ops.contactSendRequest, {
+                  userId: overlay.userId,
+                  reason: '你好，请求添加你为好友',
+                })
+                .then(() => {
+                  Alert.alert('已发送', '好友申请已发送');
+                  setOverlay(null);
+                })
+                .catch((e) => Alert.alert('发送失败', e instanceof Error ? e.message : String(e)));
+            }}
+            onSendMessage={(uid) => {
+              setOverlay({
+                kind: 'chat',
+                conversationId: uid,
+                type: ConversationType.Single,
+                title: contact?.nickname || uid,
+              });
+            }}
+            onDeleteFriend={async (uid) => {
+              try {
+                await demoKit.run(Ops.contactRemove, { userId: uid });
+                setOverlay(null);
+              } catch (e) {
+                Alert.alert('删除失败', e instanceof Error ? e.message : String(e));
+              }
+            }}
+          />
+        );
+      }
+      case 'groupDetail': {
+        const grp = dataLayer.getGroups().find((g) => g.groupId === overlay.groupId);
+        return (
+          <GroupDetailPage
+            kit={demoKit}
+            groupId={overlay.groupId}
+            groupName={grp?.name}
+            memberUserId={profile.userId}
+            isOwner={grp?.ownerId === profile.userId}
+            onBack={() => setOverlay(null)}
+            onExited={() => setOverlay(null)}
+          />
+        );
+      }
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <EmkitStackHost kit={demoKit} adapter={adapter}>
+        {overlay ? (
+          renderOverlay()
         ) : (
           <View style={styles.container}>
+            {/* 主 Tab 内容区 */}
             <View style={styles.content}>
-              {activeTab === 'conversations' ? (
+              {activeTab === 'messages' && (
                 <ConversationListPage kit={demoKit} dataLayer={dataLayer} />
-              ) : (
+              )}
+              {activeTab === 'contacts' && (
                 <ContactListPage kit={demoKit} dataLayer={dataLayer} />
+              )}
+              {activeTab === 'mine' && (
+                <MineScreen
+                  profile={profile}
+                  onProfileChange={setProfile}
+                  onConfirmLogout={handleLogout}
+                />
               )}
             </View>
 
-            <View style={styles.tabBar}>
+            {/* 底部三 Tab 导航栏：消息 / 通讯录 / 我的 */}
+            <View style={styles.tabBar} testID="main-tab-bar">
               <TouchableOpacity
                 style={styles.tabItem}
-                onPress={() => setActiveTab('conversations')}
+                testID="tab-messages"
+                onPress={() => setActiveTab('messages')}
               >
+                <View style={styles.tabIconWrap}>
+                  <Text
+                    style={[
+                      styles.tabIcon,
+                      activeTab === 'messages' && styles.tabIconActive,
+                    ]}
+                  >
+                    💬
+                  </Text>
+                  {totalUnread > 0 && (
+                    <View style={styles.tabBadge}>
+                      <Text style={styles.tabBadgeText}>
+                        {totalUnread > 99 ? '99+' : totalUnread}
+                      </Text>
+                    </View>
+                  )}
+                </View>
                 <Text
                   style={[
                     styles.tabText,
-                    activeTab === 'conversations' && styles.tabTextActive,
+                    activeTab === 'messages' && styles.tabTextActive,
                   ]}
                 >
-                  会话
+                  消息
                 </Text>
               </TouchableOpacity>
+
               <TouchableOpacity
                 style={styles.tabItem}
+                testID="tab-contacts"
                 onPress={() => setActiveTab('contacts')}
               >
+                <View style={styles.tabIconWrap}>
+                  <Text
+                    style={[
+                      styles.tabIcon,
+                      activeTab === 'contacts' && styles.tabIconActive,
+                    ]}
+                  >
+                    👥
+                  </Text>
+                  {pendingRequests > 0 && (
+                    <View style={styles.tabBadge}>
+                      <Text style={styles.tabBadgeText}>
+                        {pendingRequests > 99 ? '99+' : pendingRequests}
+                      </Text>
+                    </View>
+                  )}
+                </View>
                 <Text
                   style={[
                     styles.tabText,
@@ -200,8 +375,30 @@ export default function App(): React.ReactElement {
                   通讯录
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity style={styles.tabItem} onPress={() => void handleLogout()}>
-                <Text style={styles.logoutText}>退出 ({loggedInUser})</Text>
+
+              <TouchableOpacity
+                style={styles.tabItem}
+                testID="tab-mine"
+                onPress={() => setActiveTab('mine')}
+              >
+                <View style={styles.tabIconWrap}>
+                  <Text
+                    style={[
+                      styles.tabIcon,
+                      activeTab === 'mine' && styles.tabIconActive,
+                    ]}
+                  >
+                    👤
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.tabText,
+                    activeTab === 'mine' && styles.tabTextActive,
+                  ]}
+                >
+                  我的
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -212,37 +409,59 @@ export default function App(): React.ReactElement {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  container: { flex: 1, backgroundColor: EM_COLORS.bg },
   content: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  loginBox: { flex: 1, justifyContent: 'center', padding: 24, backgroundColor: '#FFFFFF' },
-  title: { fontSize: 22, fontWeight: '700', color: '#1A1A1A', textAlign: 'center' },
-  sub: { fontSize: 13, color: '#7A8089', textAlign: 'center', marginTop: 6, marginBottom: 24 },
-  input: {
-    borderWidth: 1,
-    borderColor: '#E0E2E6',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 15,
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    backgroundColor: EM_COLORS.bg,
+  },
+  initBadge: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: EM_COLORS.brand,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginBottom: 12,
   },
-  error: { color: '#FF4D4F', fontSize: 13, marginBottom: 12 },
-  primaryBtn: {
-    backgroundColor: '#1677FF',
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: 'center',
-  },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
+  initGlyph: { color: '#FFFFFF', fontSize: 26, fontWeight: '800' },
+  initTitle: { fontSize: 20, fontWeight: '700', color: EM_COLORS.ink },
+  initSub: { fontSize: 13, color: EM_COLORS.muted, marginTop: 6 },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    borderTopColor: '#E8E9EC',
-    backgroundColor: '#FFFFFF',
+    borderTopColor: EM_COLORS.line,
+    backgroundColor: EM_COLORS.surface,
+    paddingTop: 6,
+    paddingBottom: 6,
   },
-  tabItem: { flex: 1, alignItems: 'center', paddingVertical: 12 },
-  tabText: { fontSize: 14, color: '#7A8089' },
-  tabTextActive: { color: '#1677FF', fontWeight: '700' },
-  logoutText: { fontSize: 12, color: '#FF4D4F' },
+  tabItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIconWrap: {
+    position: 'relative',
+    paddingHorizontal: 10,
+  },
+  tabIcon: { fontSize: 18, opacity: 0.6 },
+  tabIconActive: { opacity: 1 },
+  tabBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: EM_COLORS.danger,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 4,
+  },
+  tabBadgeText: { color: '#FFFFFF', fontSize: 10, fontWeight: '700' },
+  tabText: { fontSize: 11, color: EM_COLORS.muted, marginTop: 2, fontWeight: '500' },
+  tabTextActive: { color: EM_COLORS.brand, fontWeight: '700' },
 });
